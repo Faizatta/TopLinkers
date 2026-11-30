@@ -65,7 +65,7 @@
       </div>
 
       <!-- Grouped Navigation Links -->
-      <nav class="flex-1 px-2.5 py-3.5 space-y-4 overflow-y-auto overscroll-contain" style="-webkit-overflow-scrolling: touch;">
+      <nav class="flex-1 min-h-0 px-2.5 py-3.5 space-y-4 overflow-y-auto overscroll-contain" style="-webkit-overflow-scrolling: touch;">
         <!-- Overview (Direct) -->
         <div v-if="adminStore.canAccessModule('dashboard')">
           <router-link
@@ -253,7 +253,7 @@
       </header>
 
       <!-- Center Router View -->
-      <main class="flex-1 lg:overflow-y-auto p-3.5 sm:p-6 lg:p-7 overscroll-contain" style="-webkit-overflow-scrolling: touch;">
+      <main class="flex-1 min-h-0 lg:overflow-y-auto p-3.5 sm:p-6 lg:p-7 overscroll-contain" style="-webkit-overflow-scrolling: touch;">
         <router-view />
       </main>
     </div>

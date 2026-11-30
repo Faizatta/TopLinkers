@@ -1,5 +1,5 @@
 <template>
-  <div class="team-page pt-[66px] sm:pt-[80px] pb-16 bg-[#F8FAFC] min-h-screen">
+  <div class="team-page pt-[65px] sm:pt-[73px] md:pt-[81px] pb-16 bg-[#F8FAFC] min-h-screen">
     <!-- Simple, Clean Team Page Header -->
     <header class="bg-white border-b border-slate-200/80 mb-8 sm:mb-10">
       <div class="max-w-[1260px] mx-auto px-4 sm:px-6 py-7 sm:py-10 text-center">
