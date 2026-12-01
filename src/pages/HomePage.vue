@@ -10,7 +10,7 @@
     <!-- 2. ONE Proper Unified Property Hub (Search + Handpicked Portfolio in One Flow, Not in Chunks) -->
     <section class="bg-[#F6F8FA] pb-12 sm:pb-16 border-b border-gray-200/60">
       <HeroSearch />
-      <LazySection v-if="belowFoldReady" min-height="450px" root-margin="0px">
+      <LazySection v-if="belowFoldReady" min-height="450px" root-margin="400px">
         <FeaturedCarousel />
       </LazySection>
     </section>
@@ -108,7 +108,7 @@ onMounted(() => {
   }
 
   const events = ['scroll', 'pointerdown', 'touchstart', 'keydown']
-  const cancelIdle = whenIdle(activateBelowFold, { timeout: 1400, maxWait: 2200 })
+  const cancelIdle = whenIdle(activateBelowFold, { timeout: 300, maxWait: 450 })
   events.forEach(e => window.addEventListener(e, activateBelowFold, { once: true, passive: true }))
   cancelBelowFold = () => {
     events.forEach(e => window.removeEventListener(e, activateBelowFold))

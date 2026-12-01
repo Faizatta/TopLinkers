@@ -83,7 +83,7 @@ const slides = [
     description: 'Zedem International premier master-planned community by Chaudhry Abdul Majeed with direct M-2 Motorway interchange and 15% lump-sum discount.',
     ctaText: 'Explore Faisal Town Plots',
     link: '/property/faisal-town-phase-2-installment-plot',
-    image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1600&q=80'
+    image: '/images/hero-real-estate.webp'
   }
 ]
 

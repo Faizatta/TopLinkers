@@ -15,7 +15,7 @@ const props = defineProps({
   },
   rootMargin: {
     type: String,
-    default: '600px'
+    default: '900px'
   }
 })
 

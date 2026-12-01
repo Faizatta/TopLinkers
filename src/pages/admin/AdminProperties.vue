@@ -1192,33 +1192,10 @@ const formatPrice = (price) => {
   return num.toLocaleString()
 }
 
-// Resize & convert image file from browser to lightweight base64 JPEG
-const compressImageFile = (file) => {
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const img = new Image()
-      img.onload = () => {
-        const canvas = document.createElement('canvas')
-        const MAX_W = 1000
-        let width = img.width
-        let height = img.height
-        if (width > MAX_W) {
-          height = Math.round((height * MAX_W) / width)
-          width = MAX_W
-        }
-        canvas.width = width
-        canvas.height = height
-        const ctx = canvas.getContext('2d')
-        ctx.drawImage(img, 0, 0, width, height)
-        resolve(canvas.toDataURL('image/jpeg', 0.8))
-      }
-      img.onerror = () => resolve(e.target.result)
-      img.src = e.target.result
-    }
-    reader.readAsDataURL(file)
-  })
-}
+import { compressImageFile as compressToWebp } from '../../utils/images'
+
+// Resize & convert image file from browser to lightweight WebP data URL
+const compressImageFile = (file) => compressToWebp(file, { maxWidth: 900, quality: 0.78 })
 
 const adjustModalOpen = ref(false)
 const adjustSrc = ref('')
