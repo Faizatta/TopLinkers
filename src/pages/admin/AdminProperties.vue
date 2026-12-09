@@ -785,6 +785,55 @@
             ></textarea>
           </div>
 
+          <!-- SEO & Project Linking -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#0F2A44]">SEO &amp; Project Settings (Optional)</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-bold text-gray-700 mb-1">Meta Title (Auto-generated if blank)</label>
+                <input
+                  v-model="propertyForm.meta_title"
+                  type="text"
+                  maxlength="70"
+                  placeholder="e.g. 10 Marla Plot in TopCity-1 – PKR 1.85 Cr | Top Linkers Group"
+                  class="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs bg-white focus:outline-none focus:border-[#16B4E8]"
+                />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-bold text-gray-700 mb-1">Listing Status</label>
+                  <select
+                    v-model="propertyForm.listing_status"
+                    class="w-full px-2.5 py-2 rounded-lg border border-gray-200 text-xs bg-white focus:outline-none focus:border-[#16B4E8]"
+                  >
+                    <option value="active">Active (Indexed)</option>
+                    <option value="sold">Sold (301 Redirect)</option>
+                    <option value="draft">Draft (Hidden)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-gray-700 mb-1">Project Slug</label>
+                  <input
+                    v-model="propertyForm.project_slug"
+                    type="text"
+                    placeholder="e.g. opal-square-islamabad"
+                    class="w-full px-2.5 py-2 rounded-lg border border-gray-200 text-xs bg-white focus:outline-none focus:border-[#16B4E8]"
+                  />
+                </div>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-gray-700 mb-1">Meta Description (Auto-generated if blank)</label>
+              <textarea
+                v-model="propertyForm.meta_description"
+                rows="2"
+                maxlength="160"
+                placeholder="Custom Google search snippet (up to 160 chars)..."
+                class="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs bg-white focus:outline-none focus:border-[#16B4E8]"
+              ></textarea>
+            </div>
+          </div>
+
           <!-- Toggles -->
           <div class="flex flex-wrap items-center gap-5 pt-1">
             <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-gray-700">
@@ -1009,7 +1058,11 @@ const propertyForm = ref({
   videoUrl: '',
   featured: true,
   hotOffer: false,
-  description: ''
+  description: '',
+  meta_title: '',
+  meta_description: '',
+  listing_status: 'active',
+  project_slug: ''
 })
 
 const availableCategories = computed(() => {
@@ -1442,7 +1495,11 @@ const saveProperty = () => {
     offerLabel: propertyForm.value.offerEnabled ? (propertyForm.value.offerLabel || 'LIMITED OFFER') : '',
     offerPrice: propertyForm.value.offerEnabled ? Number(propertyForm.value.offerPrice || 0) : 0,
     offerExpiresAt: propertyForm.value.offerEnabled ? (propertyForm.value.offerExpiresAt || '') : '',
-    description: propertyForm.value.description || existingBase?.description || `${propertyForm.value.title} in ${propertyForm.value.society}. Available on ${paymentNote}. Area: ${propertyForm.value.area}.`
+    description: propertyForm.value.description || existingBase?.description || `${propertyForm.value.title} in ${propertyForm.value.society}. Available on ${paymentNote}. Area: ${propertyForm.value.area}.`,
+    meta_title: propertyForm.value.meta_title || '',
+    meta_description: propertyForm.value.meta_description || '',
+    listing_status: propertyForm.value.listing_status || 'active',
+    project_slug: propertyForm.value.project_slug || ''
   }
 
   // Save in local state

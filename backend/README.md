@@ -1,3 +1,5 @@
+> **Note:** This `backend/` Laravel directory is **not deployed** to production. The live website (`toplinkersgroup.com`) runs on the root Vue 3 + `scripts/prerender.js` + `public/api/index.php` (SQLite) + `public/.htaccess` stack.
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">

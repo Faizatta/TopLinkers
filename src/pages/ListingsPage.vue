@@ -332,29 +332,32 @@
           </div>
 
           <!-- 6. Pagination -->
-          <div
+          <nav
             v-if="propertiesStore.totalPages > 1"
+            aria-label="Listings pagination"
             class="pt-6 flex flex-wrap items-center justify-center gap-2"
           >
-            <button
-              type="button"
-              :disabled="propertiesStore.page === 1"
-              :class="[
-                'px-4 py-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0 text-xs font-bold rounded-lg border transition-colors',
-                propertiesStore.page === 1
-                  ? 'border-gray-200 text-gray-400 cursor-not-allowed bg-gray-50'
-                  : 'border-gray-300 text-[#0F2A44] hover:border-[#16B4E8] hover:text-[#16B4E8] bg-white'
-              ]"
+            <router-link
+              v-if="propertiesStore.page > 1"
+              :to="pageLink(propertiesStore.page - 1)"
+              class="px-4 py-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0 text-xs font-bold rounded-lg border border-gray-300 text-[#0F2A44] hover:border-[#16B4E8] hover:text-[#16B4E8] bg-white transition-colors"
               aria-label="Previous page"
-              @click="changePage(propertiesStore.page - 1)"
+              @click="scrollToResults"
             >
               &larr; Prev
-            </button>
+            </router-link>
+            <span
+              v-else
+              class="px-4 py-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0 text-xs font-bold rounded-lg border border-gray-200 text-gray-400 cursor-not-allowed bg-gray-50"
+              aria-disabled="true"
+            >
+              &larr; Prev
+            </span>
 
-            <button
+            <router-link
               v-for="p in propertiesStore.totalPages"
               :key="p"
-              type="button"
+              :to="pageLink(p)"
               :class="[
                 'min-w-[44px] min-h-[44px] flex items-center justify-center flex-shrink-0 text-xs font-black rounded-lg transition-colors',
                 propertiesStore.page === p
@@ -363,26 +366,28 @@
               ]"
               :aria-label="`Page ${p}`"
               :aria-current="propertiesStore.page === p ? 'page' : undefined"
-              @click="changePage(p)"
+              @click="scrollToResults"
             >
               {{ p }}
-            </button>
+            </router-link>
 
-            <button
-              type="button"
-              :disabled="propertiesStore.page === propertiesStore.totalPages"
-              :class="[
-                'px-4 py-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0 text-xs font-bold rounded-lg border transition-colors',
-                propertiesStore.page === propertiesStore.totalPages
-                  ? 'border-gray-200 text-gray-400 cursor-not-allowed bg-gray-50'
-                  : 'border-gray-300 text-[#0F2A44] hover:border-[#16B4E8] hover:text-[#16B4E8] bg-white'
-              ]"
+            <router-link
+              v-if="propertiesStore.page < propertiesStore.totalPages"
+              :to="pageLink(propertiesStore.page + 1)"
+              class="px-4 py-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0 text-xs font-bold rounded-lg border border-gray-300 text-[#0F2A44] hover:border-[#16B4E8] hover:text-[#16B4E8] bg-white transition-colors"
               aria-label="Next page"
-              @click="changePage(propertiesStore.page + 1)"
+              @click="scrollToResults"
             >
               Next &rarr;
-            </button>
-          </div>
+            </router-link>
+            <span
+              v-else
+              class="px-4 py-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0 text-xs font-bold rounded-lg border border-gray-200 text-gray-400 cursor-not-allowed bg-gray-50"
+              aria-disabled="true"
+            >
+              Next &rarr;
+            </span>
+          </nav>
 
           <!-- 7. Crawlable Property Inventory Index (Available to Search Engines & Assistive Tech) -->
           <nav aria-label="Complete Property Inventory Index" class="sr-only">
@@ -681,16 +686,22 @@ const resetAndFetch = () => {
   propertiesStore.fetchProperties()
 }
 
-const changePage = (p) => {
-  propertiesStore.page = p
-  const query = propertiesStore.toQueryObject()
-  if (p > 1) query.page = p
-  router.replace({ path: '/listings', query })
+const pageLink = (p) => {
+  const query = { ...route.query }
+  if (p > 1) {
+    query.page = String(p)
+  } else {
+    delete query.page
+  }
+  return { path: route.path, query }
+}
+
+const scrollToResults = () => {
   scrollTo('#results-anchor', { offset: -90, duration: 1.0 })
 }
 
 const syncAndLoad = () => {
-  document.title = 'Verified Properties for Sale & Rent in Islamabad | TopLinkers'
+  document.title = 'Flats, Houses & Plots for Sale in Islamabad | Top Linkers Group'
   if (route.params.slug) {
     propertiesStore.syncFromQuery({
       ...route.query,

@@ -63,6 +63,9 @@ try {
     exit;
 }
 
+require_once __DIR__ . '/seo_helpers.php';
+tl_ensure_seo_schema($pdo);
+
 // Helper: Parse URI path
 $requestUri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '/';
 // Strip /api prefix if present
@@ -165,7 +168,7 @@ if (handleServicesCmsRequest($pdo, $resource, $subResource, $segments, $method, 
 }
 
 // Enforce authentication for all admin mutations and sensitive reads
-$isPublicRead = ($method === 'GET' && in_array($resource, ['health', 'rates', 'promo-strip', 'spotlight-popup', 'faqs', 'custom-building', 'properties', 'team', 'reviews', 'blogs'], true) && !isset($_GET['admin']) && !isset($_GET['all']));
+$isPublicRead = ($method === 'GET' && in_array($resource, ['health', 'rates', 'promo-strip', 'spotlight-popup', 'faqs', 'custom-building', 'properties', 'team', 'reviews', 'blogs', 'projects'], true) && !isset($_GET['admin']) && !isset($_GET['all']));
 $isPublicPost = ($method === 'POST' && in_array($resource, ['login', 'leads'], true));
 if (!$isPublicRead && !$isPublicPost) {
     requireAdminAuth($secretKey);
@@ -361,7 +364,11 @@ switch ($resource) {
     // 5. Properties Manager
     case 'properties':
         if ($method === 'GET') {
-            $stmt = $pdo->query("SELECT * FROM properties ORDER BY created_at DESC, id DESC");
+            $isAdmin = isset($_GET['admin']) || isset($_GET['all']);
+            $sql = $isAdmin
+                ? "SELECT * FROM properties ORDER BY created_at DESC, id DESC"
+                : "SELECT * FROM properties WHERE COALESCE(status, 'active') = 'active' ORDER BY created_at DESC, id DESC";
+            $stmt = $pdo->query($sql);
             $props = $stmt->fetchAll();
             $formatted = array_map(function ($p) {
                 return [
@@ -382,11 +389,15 @@ switch ($resource) {
                     'offer_label' => $p['offer_label'],
                     'offer_price' => $p['offer_price'] ? (int)$p['offer_price'] : null,
                     'offer_expires_at' => $p['offer_expires_at'],
+                    'status' => $p['status'] ?? 'active',
+                    'meta_title' => $p['meta_title'] ?? null,
+                    'meta_description' => $p['meta_description'] ?? null,
+                    'project_slug' => $p['project_slug'] ?? null,
                     'created_at' => $p['created_at'],
                     'updated_at' => $p['updated_at'],
                 ];
             }, $props);
-            if (!headers_sent()) header('Cache-Control: public, max-age=120, stale-while-revalidate=600');
+            if (!headers_sent()) header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
             echo json_encode($formatted);
         } elseif ($method === 'POST') {
             $in = getJsonInput();
@@ -396,28 +407,12 @@ switch ($resource) {
                 echo json_encode(['error' => 'Title is required']);
                 exit;
             }
-            $slug = !empty($in['slug']) ? slugify((string)$in['slug']) : (slugify($title) . '-' . time());
+            $rawSlug = !empty($in['slug']) ? (string)$in['slug'] : $title;
+            $slug = tl_unique_slug($pdo, 'properties', $rawSlug, null, 'property');
 
             $stmt = $pdo->prepare("INSERT INTO properties 
-                (slug, title, price, type, purpose, location, area, bedrooms, bathrooms, image, featured, description, offer_enabled, offer_label, offer_price, offer_expires_at, created_at, updated_at)
-                VALUES (:slug, :title, :price, :type, :purpose, :location, :area, :bedrooms, :bathrooms, :image, :featured, :description, :offer_enabled, :offer_label, :offer_price, :offer_expires_at, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                ON CONFLICT(slug) DO UPDATE SET
-                    title = :title,
-                    price = :price,
-                    type = :type,
-                    purpose = :purpose,
-                    location = :location,
-                    area = :area,
-                    bedrooms = :bedrooms,
-                    bathrooms = :bathrooms,
-                    image = :image,
-                    featured = :featured,
-                    description = :description,
-                    offer_enabled = :offer_enabled,
-                    offer_label = :offer_label,
-                    offer_price = :offer_price,
-                    offer_expires_at = :offer_expires_at,
-                    updated_at = CURRENT_TIMESTAMP");
+                (slug, title, price, type, purpose, location, area, bedrooms, bathrooms, image, featured, description, offer_enabled, offer_label, offer_price, offer_expires_at, status, meta_title, meta_description, project_slug, created_at, updated_at)
+                VALUES (:slug, :title, :price, :type, :purpose, :location, :area, :bedrooms, :bathrooms, :image, :featured, :description, :offer_enabled, :offer_label, :offer_price, :offer_expires_at, :status, :meta_title, :meta_description, :project_slug, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
 
             $stmt->execute([
                 ':slug' => $slug,
@@ -436,35 +431,85 @@ switch ($resource) {
                 ':offer_label' => $in['offer_label'] ?? null,
                 ':offer_price' => !empty($in['offer_price']) ? (int)$in['offer_price'] : null,
                 ':offer_expires_at' => $in['offer_expires_at'] ?? null,
+                ':status' => in_array(strtolower((string)($in['listing_status'] ?? $in['status'] ?? 'active')), ['active', 'sold', 'draft', 'deleted', 'inactive'], true)
+                    ? strtolower((string)($in['listing_status'] ?? $in['status']))
+                    : 'active',
+                ':meta_title' => $in['meta_title'] ?? null,
+                ':meta_description' => $in['meta_description'] ?? null,
+                ':project_slug' => !empty($in['project_slug']) ? tl_slugify((string)$in['project_slug'], 'project') : null,
             ]);
 
             $id = $pdo->lastInsertId();
+            tl_invalidate_sitemap_cache();
             http_response_code(201);
             echo json_encode(array_merge($in, ['id' => (int)$id, 'slug' => $slug]));
         } elseif ($method === 'PUT' && $subResource) {
             $in = getJsonInput();
+            $curStmt = $pdo->prepare("SELECT * FROM properties WHERE id = ? OR slug = ? LIMIT 1");
+            $curStmt->execute([$subResource, $subResource]);
+            $existing = $curStmt->fetch();
+            if (!$existing) {
+                http_response_code(404);
+                echo json_encode(['error' => 'Property not found']);
+                exit;
+            }
+
             $fields = [];
-            $params = [':target' => $subResource];
-            $allowed = ['title', 'price', 'type', 'purpose', 'location', 'area', 'bedrooms', 'bathrooms', 'image', 'featured', 'description', 'offer_enabled', 'offer_label', 'offer_price', 'offer_expires_at'];
+            $params = [':target_id' => (int)$existing['id']];
+            $allowed = ['title', 'price', 'type', 'purpose', 'location', 'area', 'bedrooms', 'bathrooms', 'image', 'featured', 'description', 'offer_enabled', 'offer_label', 'offer_price', 'offer_expires_at', 'status', 'meta_title', 'meta_description', 'project_slug'];
+
+            if (array_key_exists('slug', $in) && trim((string)$in['slug']) !== '') {
+                $newSlug = tl_unique_slug($pdo, 'properties', (string)$in['slug'], (int)$existing['id'], 'property');
+                if ($newSlug !== $existing['slug']) {
+                    tl_record_slug_redirect($pdo, 'property', (string)$existing['slug'], $newSlug);
+                }
+                $fields[] = "slug = :slug";
+                $params[':slug'] = $newSlug;
+            }
 
             foreach ($allowed as $k) {
                 if (array_key_exists($k, $in)) {
                     $fields[] = "$k = :$k";
-                    $params[":$k"] = $in[$k];
+                    if ($k === 'project_slug') {
+                        $params[":$k"] = !empty($in[$k]) ? tl_slugify((string)$in[$k], 'project') : null;
+                    } elseif ($k === 'status') {
+                        $st = strtolower((string)($in['listing_status'] ?? $in['status']));
+                        $params[":$k"] = in_array($st, ['active', 'sold', 'draft', 'deleted', 'inactive'], true) ? $st : ($existing['status'] ?? 'active');
+                    } elseif ($k === 'featured' || $k === 'offer_enabled') {
+                        $params[":$k"] = !empty($in[$k]) ? 1 : 0;
+                    } else {
+                        $params[":$k"] = $in[$k];
+                    }
                 }
             }
             if (!empty($fields)) {
                 $fields[] = "updated_at = CURRENT_TIMESTAMP";
-                $sql = "UPDATE properties SET " . implode(', ', $fields) . " WHERE id = :target OR slug = :target";
+                $sql = "UPDATE properties SET " . implode(', ', $fields) . " WHERE id = :target_id";
                 $stmt = $pdo->prepare($sql);
                 $stmt->execute($params);
             }
-            $stmt = $pdo->prepare("SELECT * FROM properties WHERE id = ? OR slug = ? LIMIT 1");
-            $stmt->execute([$subResource, $subResource]);
+
+            $newStatus = $in['status'] ?? ($existing['status'] ?? 'active');
+            $finalSlug = $params[':slug'] ?? $existing['slug'];
+            $finalType = $in['type'] ?? $existing['type'];
+            if (in_array(strtolower((string)$newStatus), ['sold', 'deleted', 'inactive'], true)) {
+                tl_record_slug_redirect($pdo, 'property', (string)$finalSlug, null, tl_property_type_url((string)$finalType));
+            }
+
+            tl_invalidate_sitemap_cache();
+            $stmt = $pdo->prepare("SELECT * FROM properties WHERE id = ? LIMIT 1");
+            $stmt->execute([(int)$existing['id']]);
             echo json_encode($stmt->fetch() ?: ['success' => true]);
         } elseif ($method === 'DELETE' && $subResource) {
+            $curStmt = $pdo->prepare("SELECT id, slug, type FROM properties WHERE id = ? OR slug = ? LIMIT 1");
+            $curStmt->execute([$subResource, $subResource]);
+            $existing = $curStmt->fetch();
+            if ($existing && !empty($existing['slug'])) {
+                tl_record_slug_redirect($pdo, 'property', (string)$existing['slug'], null, tl_property_type_url((string)($existing['type'] ?? '')));
+            }
             $stmt = $pdo->prepare("DELETE FROM properties WHERE id = ? OR slug = ?");
             $stmt->execute([$subResource, $subResource]);
+            tl_invalidate_sitemap_cache();
             echo json_encode(['success' => true]);
         } else {
             http_response_code(405);
@@ -811,31 +856,235 @@ switch ($resource) {
                 $isAdmin = isset($_GET['admin']) || isset($_GET['all']);
                 $sql = $isAdmin ? "SELECT * FROM blogs ORDER BY created_at DESC" : "SELECT * FROM blogs WHERE is_published = 1 ORDER BY created_at DESC";
                 $stmt = $pdo->query($sql);
-                if (!headers_sent()) header('Cache-Control: public, max-age=120, stale-while-revalidate=600');
+                if (!headers_sent()) header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
                 echo json_encode($stmt->fetchAll());
             }
         } elseif ($method === 'POST') {
             $in = getJsonInput();
             $title = trim((string)($in['title'] ?? ''));
-            $slug = !empty($in['slug']) ? slugify((string)$in['slug']) : (slugify($title) . '-' . time());
+            $rawSlug = !empty($in['slug']) ? (string)$in['slug'] : $title;
+            $slug = tl_unique_slug($pdo, 'blogs', $rawSlug, null, 'blog');
             $stmt = $pdo->prepare("INSERT INTO blogs 
-                (title, slug, category, author, author_role, author_photo, image, read_time, summary, content, tags, is_published, views, published_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+                (title, slug, category, author, author_role, author_photo, image, read_time, summary, content, tags, is_published, views, meta_title, meta_description, published_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
             $stmt->execute([
                 $title, $slug, $in['category'] ?? 'Real Estate', $in['author'] ?? 'TopLinkers',
                 $in['author_role'] ?? 'Specialist', $in['author_photo'] ?? null, $in['image'] ?? null,
                 $in['read_time'] ?? '5 min read', $in['summary'] ?? '', $in['content'] ?? '',
-                json_encode($in['tags'] ?? []), !empty($in['is_published']) ? 1 : 1, 0
+                json_encode($in['tags'] ?? []), isset($in['is_published']) ? (!empty($in['is_published']) ? 1 : 0) : 1, 0,
+                $in['meta_title'] ?? null, $in['meta_description'] ?? null
             ]);
             $in['id'] = (int)$pdo->lastInsertId();
             $in['slug'] = $slug;
+            tl_invalidate_sitemap_cache();
             http_response_code(201);
             echo json_encode($in);
+        } elseif ($method === 'PUT' && $subResource) {
+            $in = getJsonInput();
+            $curStmt = $pdo->prepare("SELECT * FROM blogs WHERE id = ? OR slug = ? LIMIT 1");
+            $curStmt->execute([$subResource, $subResource]);
+            $existing = $curStmt->fetch();
+            if (!$existing) {
+                http_response_code(404);
+                echo json_encode(['error' => 'Blog article not found']);
+                exit;
+            }
+
+            $fields = [];
+            $params = [':target_id' => (int)$existing['id']];
+            $allowed = ['title', 'category', 'author', 'author_role', 'author_photo', 'image', 'read_time', 'summary', 'content', 'tags', 'is_published', 'meta_title', 'meta_description'];
+
+            if (array_key_exists('slug', $in) && trim((string)$in['slug']) !== '') {
+                $newSlug = tl_unique_slug($pdo, 'blogs', (string)$in['slug'], (int)$existing['id'], 'blog');
+                if ($newSlug !== $existing['slug']) {
+                    tl_record_slug_redirect($pdo, 'blog', (string)$existing['slug'], $newSlug);
+                }
+                $fields[] = "slug = :slug";
+                $params[':slug'] = $newSlug;
+            }
+
+            foreach ($allowed as $k) {
+                if (array_key_exists($k, $in)) {
+                    $fields[] = "$k = :$k";
+                    if ($k === 'tags') {
+                        $params[":$k"] = is_array($in[$k]) ? json_encode($in[$k]) : (string)$in[$k];
+                    } elseif ($k === 'is_published') {
+                        $params[":$k"] = !empty($in[$k]) ? 1 : 0;
+                    } else {
+                        $params[":$k"] = $in[$k];
+                    }
+                }
+            }
+            if (!empty($fields)) {
+                $fields[] = "updated_at = CURRENT_TIMESTAMP";
+                $sql = "UPDATE blogs SET " . implode(', ', $fields) . " WHERE id = :target_id";
+                $pdo->prepare($sql)->execute($params);
+            }
+            tl_invalidate_sitemap_cache();
+            $stmt = $pdo->prepare("SELECT * FROM blogs WHERE id = ? LIMIT 1");
+            $stmt->execute([(int)$existing['id']]);
+            echo json_encode($stmt->fetch() ?: ['success' => true]);
         } elseif ($method === 'DELETE' && $subResource) {
+            $curStmt = $pdo->prepare("SELECT slug FROM blogs WHERE slug = ? OR id = ? LIMIT 1");
+            $curStmt->execute([$subResource, $subResource]);
+            $existing = $curStmt->fetch();
+            if ($existing && !empty($existing['slug'])) {
+                tl_record_slug_redirect($pdo, 'blog', (string)$existing['slug'], null, '/blog');
+            }
             $stmt = $pdo->prepare("DELETE FROM blogs WHERE slug = ? OR id = ?");
             $stmt->execute([$subResource, $subResource]);
+            tl_invalidate_sitemap_cache();
             echo json_encode(['success' => true]);
         }
+        break;
+
+    // 11B. Projects / Buildings Landing Pages
+    case 'projects':
+        if ($method === 'GET') {
+            $isAdmin = isset($_GET['admin']) || isset($_GET['all']);
+            if ($subResource) {
+                $stmt = $pdo->prepare("SELECT * FROM projects WHERE slug = ? OR id = ? LIMIT 1");
+                $stmt->execute([$subResource, $subResource]);
+                $project = $stmt->fetch();
+                if (!$project || (!$isAdmin && ($project['status'] ?? 'draft') !== 'published')) {
+                    http_response_code(404);
+                    echo json_encode(['error' => 'Project not found']);
+                    exit;
+                }
+                $propStmt = $pdo->prepare("SELECT * FROM properties WHERE COALESCE(status, 'active') = 'active' AND (LOWER(project_slug) = LOWER(?) OR LOWER(title) LIKE LOWER(?) OR LOWER(location) LIKE LOWER(?)) ORDER BY featured DESC, id DESC");
+                $likeName = '%' . $project['name'] . '%';
+                $propStmt->execute([$project['slug'], $likeName, $likeName]);
+                $project['amenities'] = json_decode($project['amenities'] ?? '[]', true) ?: [];
+                $project['images'] = json_decode($project['images'] ?? '[]', true) ?: [];
+                $project['faq'] = json_decode($project['faq'] ?? '[]', true) ?: [];
+                $project['properties'] = $propStmt->fetchAll();
+                echo json_encode($project);
+            } else {
+                $sql = $isAdmin
+                    ? "SELECT * FROM projects ORDER BY id ASC"
+                    : "SELECT * FROM projects WHERE status = 'published' ORDER BY id ASC";
+                $rows = $pdo->query($sql)->fetchAll();
+                $formatted = array_map(function ($p) {
+                    $p['id'] = (int)$p['id'];
+                    $p['amenities'] = json_decode($p['amenities'] ?? '[]', true) ?: [];
+                    $p['images'] = json_decode($p['images'] ?? '[]', true) ?: [];
+                    $p['faq'] = json_decode($p['faq'] ?? '[]', true) ?: [];
+                    return $p;
+                }, $rows);
+                echo json_encode($formatted);
+            }
+        } elseif ($method === 'POST') {
+            $in = getJsonInput();
+            $name = trim((string)($in['name'] ?? ''));
+            if ($name === '') {
+                http_response_code(400);
+                echo json_encode(['error' => 'Project name is required']);
+                exit;
+            }
+            $slug = tl_unique_slug($pdo, 'projects', !empty($in['slug']) ? (string)$in['slug'] : $name, null, 'project');
+            $stmt = $pdo->prepare("INSERT INTO projects (name, slug, location, developer, description, amenities, payment_plan, map_embed, images, faq, status, meta_title, meta_description, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+            $stmt->execute([
+                $name,
+                $slug,
+                $in['location'] ?? 'Islamabad',
+                $in['developer'] ?? '',
+                $in['description'] ?? '',
+                json_encode($in['amenities'] ?? []),
+                $in['payment_plan'] ?? '',
+                $in['map_embed'] ?? '',
+                json_encode($in['images'] ?? []),
+                json_encode($in['faq'] ?? []),
+                $in['status'] ?? 'draft',
+                $in['meta_title'] ?? null,
+                $in['meta_description'] ?? null
+            ]);
+            tl_invalidate_sitemap_cache();
+            http_response_code(201);
+            echo json_encode(array_merge($in, ['id' => (int)$pdo->lastInsertId(), 'slug' => $slug]));
+        } elseif ($method === 'PUT' && $subResource) {
+            $in = getJsonInput();
+            $curStmt = $pdo->prepare("SELECT * FROM projects WHERE id = ? OR slug = ? LIMIT 1");
+            $curStmt->execute([$subResource, $subResource]);
+            $existing = $curStmt->fetch();
+            if (!$existing) {
+                http_response_code(404);
+                echo json_encode(['error' => 'Project not found']);
+                exit;
+            }
+            $fields = [];
+            $params = [':target_id' => (int)$existing['id']];
+            $allowed = ['name', 'location', 'developer', 'description', 'amenities', 'payment_plan', 'map_embed', 'images', 'faq', 'status', 'meta_title', 'meta_description'];
+            if (array_key_exists('slug', $in) && trim((string)$in['slug']) !== '') {
+                $newSlug = tl_unique_slug($pdo, 'projects', (string)$in['slug'], (int)$existing['id'], 'project');
+                if ($newSlug !== $existing['slug']) {
+                    tl_record_slug_redirect($pdo, 'project', (string)$existing['slug'], $newSlug);
+                }
+                $fields[] = "slug = :slug";
+                $params[':slug'] = $newSlug;
+            }
+            foreach ($allowed as $k) {
+                if (array_key_exists($k, $in)) {
+                    $fields[] = "$k = :$k";
+                    if (in_array($k, ['amenities', 'images', 'faq'], true)) {
+                        $params[":$k"] = is_array($in[$k]) ? json_encode($in[$k]) : (string)$in[$k];
+                    } else {
+                        $params[":$k"] = $in[$k];
+                    }
+                }
+            }
+            if (!empty($fields)) {
+                $fields[] = "updated_at = CURRENT_TIMESTAMP";
+                $pdo->prepare("UPDATE projects SET " . implode(', ', $fields) . " WHERE id = :target_id")->execute($params);
+            }
+            tl_invalidate_sitemap_cache();
+            $stmt = $pdo->prepare("SELECT * FROM projects WHERE id = ? LIMIT 1");
+            $stmt->execute([(int)$existing['id']]);
+            echo json_encode($stmt->fetch() ?: ['success' => true]);
+        } elseif ($method === 'DELETE' && $subResource) {
+            $stmt = $pdo->prepare("DELETE FROM projects WHERE id = ? OR slug = ?");
+            $stmt->execute([$subResource, $subResource]);
+            tl_invalidate_sitemap_cache();
+            echo json_encode(['success' => true]);
+        }
+        break;
+
+    // 11C. Admin Slug Cleanup Trigger
+    case 'cleanup-slugs':
+        if ($method !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['error' => 'Method Not Allowed']);
+            exit;
+        }
+        $cleaned = [];
+        $rows = $pdo->query("SELECT id, title, slug FROM properties")->fetchAll();
+        $upd = $pdo->prepare("UPDATE properties SET slug = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+        foreach ($rows as $row) {
+            $oldSlug = (string)($row['slug'] ?? '');
+            $cleanSlug = tl_unique_slug($pdo, 'properties', $oldSlug !== '' ? $oldSlug : (string)$row['title'], (int)$row['id'], 'property');
+            if ($oldSlug !== $cleanSlug) {
+                $upd->execute([$cleanSlug, (int)$row['id']]);
+                if ($oldSlug !== '') {
+                    tl_record_slug_redirect($pdo, 'property', $oldSlug, $cleanSlug);
+                }
+                $cleaned[] = ['type' => 'property', 'id' => (int)$row['id'], 'old' => $oldSlug, 'new' => $cleanSlug];
+            }
+        }
+        $bRows = $pdo->query("SELECT id, title, slug FROM blogs")->fetchAll();
+        $bUpd = $pdo->prepare("UPDATE blogs SET slug = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+        foreach ($bRows as $row) {
+            $oldSlug = (string)($row['slug'] ?? '');
+            $cleanSlug = tl_unique_slug($pdo, 'blogs', $oldSlug !== '' ? $oldSlug : (string)$row['title'], (int)$row['id'], 'blog');
+            if ($oldSlug !== $cleanSlug) {
+                $bUpd->execute([$cleanSlug, (int)$row['id']]);
+                if ($oldSlug !== '') {
+                    tl_record_slug_redirect($pdo, 'blog', $oldSlug, $cleanSlug);
+                }
+                $cleaned[] = ['type' => 'blog', 'id' => (int)$row['id'], 'old' => $oldSlug, 'new' => $cleanSlug];
+            }
+        }
+        tl_invalidate_sitemap_cache();
+        echo json_encode(['success' => true, 'cleaned_count' => count($cleaned), 'cleaned' => $cleaned]);
         break;
 
     // 12. Image File Upload

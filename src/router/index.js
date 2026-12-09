@@ -16,6 +16,7 @@ const PropertyPage = () => import('../pages/PropertyPage.vue')
 const ContactPage = () => import('../pages/ContactPage.vue')
 const FavoritesPage = () => import('../pages/FavoritesPage.vue')
 const ComparePage = () => import('../pages/ComparePage.vue')
+const ProjectPage = () => import('../pages/ProjectPage.vue')
 const CreateListingPage = () => import('../pages/CreateListingPage.vue')
 const HRSukhPage = () => import('../pages/HRSukhPage.vue')
 const FeaturedBuildingPage = () => import('../pages/FeaturedBuildingPage.vue')
@@ -145,9 +146,18 @@ const routes = [
     name: 'Listings',
     component: ListingsPage,
     meta: {
-      title: 'Verified Properties for Sale & Rent in Islamabad | TopLinkers',
+      title: 'Flats, Houses & Plots for Sale in Islamabad | Top Linkers Group',
       description: 'Browse verified residential plots, commercial files, PHA flats in I-12 & I-16, luxury villas in Gulberg, and hillside suites in Nathia Gali with instant map search.',
       keywords: 'plots for sale Islamabad, apartments for sale Islamabad, PHA flats I-12, TopCity plots, PECHS plots, Gulberg Greens villas'
+    }
+  },
+  {
+    path: '/projects/:slug',
+    name: 'Project',
+    component: ProjectPage,
+    meta: {
+      title: 'Featured Project & Development | Top Linkers Group',
+      description: 'Explore verified residential and commercial projects, payment plans, amenities, and available units in Islamabad.'
     }
   },
   {

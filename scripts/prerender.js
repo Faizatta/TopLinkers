@@ -1397,41 +1397,37 @@ export function prerender() {
   fs.writeFileSync(path.resolve(adminDir, 'login.html'), adminShellHtml, 'utf-8')
   console.log(`  🛡️ Configured dedicated executive admin shells for /admin, /admin/login, and /admin/dashboard.`)
 
-  // Ensure public/api files and database are mirrored into dist/api
+  // Ensure public/api files are mirrored into dist/api WITHOUT copying local SQLite databases
+  const isSqliteFile = (p) => /\.(sqlite3?|db)(-wal|-shm|-journal)?$/i.test(p)
   const publicApiDir = path.resolve(__dirname, '../public/api')
   const distApiDir = path.resolve(distDir, 'api')
   if (fs.existsSync(publicApiDir)) {
-    fs.cpSync(publicApiDir, distApiDir, { recursive: true })
-    console.log(`  💾 Synchronized SQLite API Engine and database into dist/api.`)
+    fs.cpSync(publicApiDir, distApiDir, {
+      recursive: true,
+      filter: (src) => !isSqliteFile(src)
+    })
   }
+  // Also strip any SQLite files Vite may have copied from public/ into dist/
+  const stripSqliteFiles = (dir) => {
+    if (!fs.existsSync(dir)) return
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        stripSqliteFiles(fullPath)
+      } else if (isSqliteFile(entry.name)) {
+        fs.unlinkSync(fullPath)
+      }
+    }
+  }
+  stripSqliteFiles(distApiDir)
+  console.log(`  💾 Synchronized PHP API Engine into dist/api (SQLite database files excluded).`)
 
-  // Synchronize sitemap.xml with canonical URLs (excluding admin, 404, and disallowed utility tools)
-  const todayIso = new Date().toISOString().split('T')[0]
-  const canonicalRoutes = allRoutes.filter(r => !r.path.startsWith('/admin') && !disallowedPaths.has(r.path))
-  const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${canonicalRoutes.map(r => {
-  const loc = `${BASE_URL}${r.path === '/' ? '/' : r.path}`
-  const priority = r.path === '/' ? '1.0' :
-    (r.path === '/hr-sukh' || r.path === '/listings' || r.path === '/services') ? '0.90' :
-    (r.path === '/team' || r.path === '/about' || r.path === '/contact' || r.path === '/blog') ? '0.85' :
-    (r.path.startsWith('/services/') || r.isArticle || r.isProperty) ? '0.80' : '0.70'
-  const freq = (r.path === '/' || r.path === '/listings') ? 'daily' :
-    (r.isProperty || r.isArticle || r.path === '/hr-sukh') ? 'weekly' : 'monthly'
-  return `  <url>
-    <loc>${loc}</loc>
-    <lastmod>${todayIso}</lastmod>
-    <changefreq>${freq}</changefreq>
-    <priority>${priority}</priority>
-  </url>`
-}).join('\n')}
-</urlset>
-`
+  // Sitemap is served dynamically via /api/sitemap.php (remove static sitemap.xml if present)
   const publicSitemap = path.resolve(__dirname, '../public/sitemap.xml')
   const distSitemap = path.resolve(distDir, 'sitemap.xml')
-  fs.writeFileSync(publicSitemap, sitemapXml, 'utf-8')
-  fs.writeFileSync(distSitemap, sitemapXml, 'utf-8')
-  console.log(`  📄 Synchronized sitemap.xml with ${canonicalRoutes.length} canonical indexable URLs.`)
+  if (fs.existsSync(publicSitemap)) fs.unlinkSync(publicSitemap)
+  if (fs.existsSync(distSitemap)) fs.unlinkSync(distSitemap)
+  console.log(`  🗺️ Dynamic /sitemap.xml enabled via PHP (/api/sitemap.php); static sitemap.xml removed.`)
 
   // Ensure ads.txt, app-ads.txt, robots.txt and .htaccess are in dist
   const rootFilesToSync = ['ads.txt', 'app-ads.txt', 'robots.txt', '.htaccess']

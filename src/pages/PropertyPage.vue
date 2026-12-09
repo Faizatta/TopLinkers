@@ -100,12 +100,23 @@
           <!-- 2. Single Unified Property Details Card (Overview, Description, Specs & Features) -->
           <PropertySpecs :property="property" />
 
-          <!-- Similar Properties (2 Cards) -->
+          <!-- Similar Properties (4-6 Cards) & Category/Area Links -->
           <div v-if="similarListings.length" class="pt-6 border-t border-gray-200">
-            <h2 class="text-lg font-bold text-[#0F2A44] mb-4 flex items-center gap-2">
-              <span class="w-2.5 h-2.5 bg-[#16B4E8] rounded-full"></span>
-              Similar Properties in this Sector
-            </h2>
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 class="text-lg font-bold text-[#0F2A44] flex items-center gap-2">
+                <span class="w-2.5 h-2.5 bg-[#16B4E8] rounded-full"></span>
+                Similar Properties in this Sector
+              </h2>
+              <div class="flex items-center gap-3 text-xs font-bold">
+                <router-link :to="propertyTypeRoute" class="text-[#16B4E8] hover:underline">
+                  More {{ property.typeName || property.type || 'Properties' }}
+                </router-link>
+                <span class="text-gray-300">|</span>
+                <router-link :to="{ path: '/listings', query: { city: property.city || 'Islamabad' } }" class="text-[#0F2A44] hover:text-[#16B4E8] hover:underline">
+                  All in {{ property.city || 'Islamabad' }}
+                </router-link>
+              </div>
+            </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <PropertyCard
                 v-for="sim in similarListings"
@@ -155,11 +166,32 @@ const displayOfferLabel = computed(() => {
   return raw.replace(/^[\u{1F300}-\u{1F9FF}\s]+/u, '').trim() || raw
 })
 
+const propertyTypeRoute = computed(() => {
+  const t = String(property.value?.type || '').toLowerCase()
+  if (t.includes('apartment') || t.includes('flat')) return '/property-type/apartment'
+  if (t.includes('house') || t.includes('home')) return '/property-type/single-family-home'
+  if (t.includes('villa') || t.includes('farm')) return '/property-type/villa'
+  if (t.includes('studio')) return '/property-type/studio'
+  if (t.includes('office')) return '/property-type/office'
+  if (t.includes('shop') || t.includes('commercial')) return '/property-type/shop'
+  return '/listings'
+})
+
 const updatePropertySEO = (prop) => {
   if (!prop || typeof document === 'undefined') return
-  document.title = `${prop.title} | TopLinkers Real Estate Islamabad`
+  const priceText = prop.price ? `PKR ${formatPkrAmount(prop.price)}` : 'Call for Price'
+  const purposeLabel = prop.status === 'for-rent' ? 'for Rent' : 'for Sale'
+  const loc = prop.address || prop.city || 'Islamabad'
+  const autoTitle = `${prop.title} ${purposeLabel} in ${loc} – ${priceText} | Top Linkers Group`
+  const finalTitle = prop.meta_title || (autoTitle.length > 68 ? `${prop.title} in ${loc} – ${priceText} | Top Linkers` : autoTitle)
+  document.title = finalTitle
 
-  const desc = prop.shortDescription || prop.description || `${prop.title} in ${prop.address || 'Islamabad'}. Available through Top Linkers Real Estate.`
+  const specs = [
+    prop.beds ? `${prop.beds} Bed` : '',
+    prop.baths ? `${prop.baths} Bath` : '',
+    prop.area || prop.marla || ''
+  ].filter(Boolean).join(', ')
+  const desc = prop.meta_description || prop.shortDescription || `${prop.title} ${purposeLabel} in ${loc} at ${priceText}. ${specs ? specs + '. ' : ''}${prop.description || 'Verified listing by Top Linkers Group.'}`.slice(0, 158)
   const img = prop.images?.[0] || 'https://toplinkersgroup.com/toplinkers-logo.jpg'
 
   const setMeta = (name, val) => {
@@ -170,11 +202,11 @@ const updatePropertySEO = (prop) => {
   const canonicalUrl = `https://toplinkersgroup.com/property/${encodeURIComponent(prop.slug)}`
 
   setMeta('description', desc)
-  setMeta('og:title', `${prop.title} | TopLinkers`)
+  setMeta('og:title', finalTitle)
   setMeta('og:description', desc)
   setMeta('og:image', img)
   setMeta('og:url', canonicalUrl)
-  setMeta('twitter:title', `${prop.title} | TopLinkers`)
+  setMeta('twitter:title', finalTitle)
   setMeta('twitter:description', desc)
   setMeta('twitter:image', img)
 
@@ -217,11 +249,11 @@ const loadPropertyData = async (slug) => {
     property.value = data
     if (data) {
       updatePropertySEO(data)
-      // Fetch similar listings
-      const all = await api.getProperties({ limit: 12 })
+      // Fetch similar listings (4-6 items)
+      const all = await api.getProperties({ limit: 24 })
       similarListings.value = (all.data || all.properties || [])
         .filter(p => p.id !== data.id && (p.city === data.city || p.type === data.type))
-        .slice(0, 2)
+        .slice(0, 4)
     }
   } catch (e) {
     console.error('Failed to load property details', e)

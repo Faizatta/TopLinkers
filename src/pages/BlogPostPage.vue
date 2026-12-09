@@ -225,7 +225,11 @@ const relatedPosts = computed(() => {
 
 // Title + BlogPosting JSON-LD for the article currently shown
 const applyPostSeo = () => {
-  document.title = `${post.value.title} | TopLinkers Blog`
+  const finalTitle = post.value.meta_title || `${post.value.title} | Top Linkers Group`
+  document.title = finalTitle
+  const finalDesc = post.value.meta_description || post.value.summary || ''
+  const metaDescEl = document.querySelector('meta[name="description"]')
+  if (metaDescEl && finalDesc) metaDescEl.setAttribute('content', finalDesc)
 
   // Inject BlogPosting Schema.org JSON-LD for Google Rich Snippets
   const existing = document.getElementById('seo-blogpost-jsonld')

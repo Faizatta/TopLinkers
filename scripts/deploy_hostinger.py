@@ -75,9 +75,9 @@ def upload_folder_recursive(ftps, local_dir, is_assets=False):
             local_size = os.path.getsize(local_path)
             _, ext = os.path.splitext(item.lower())
 
-            # Never overwrite existing live SQLite database on production once created
-            if ext in ('.sqlite', '.sqlite3', '.db') and item in remote_map:
-                print(f"    🔒 Preserving existing live production database: {item}")
+            # Never upload local SQLite database files (must never overwrite production DB)
+            if ext in ('.sqlite', '.sqlite3', '.db') or item.lower().endswith(('.sqlite-wal', '.sqlite-shm', '.sqlite-journal')):
+                print(f"    🔒 Skipping local database file to protect production DB: {item}")
                 skipped_count += 1
                 continue
 

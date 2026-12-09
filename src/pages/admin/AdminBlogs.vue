@@ -601,6 +601,30 @@
             ></textarea>
           </div>
 
+          <!-- Optional Custom SEO Meta Tags -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Custom Meta Title (Optional)</label>
+              <input
+                v-model="formData.meta_title"
+                type="text"
+                maxlength="70"
+                placeholder="Falls back to Post Title | Top Linkers Group"
+                class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#16B4E8]"
+              />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Custom Meta Description (Optional)</label>
+              <input
+                v-model="formData.meta_description"
+                type="text"
+                maxlength="160"
+                placeholder="Falls back to Excerpt (max 160 chars)"
+                class="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#16B4E8]"
+              />
+            </div>
+          </div>
+
           <!-- Full Content -->
           <div>
             <div class="flex items-center justify-between mb-1">
@@ -732,7 +756,9 @@ const defaultForm = () => ({
   summary: '',
   content: '',
   tags: [],
-  is_published: true
+  is_published: true,
+  meta_title: '',
+  meta_description: ''
 })
 
 const formData = ref(defaultForm())
