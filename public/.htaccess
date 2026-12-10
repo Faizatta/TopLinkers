@@ -76,6 +76,11 @@ DirectorySlash Off
   RewriteRule ^harsukh-residencies/?$ /hr-sukh [R=301,L]
   RewriteRule ^property/topcity1-10-marla-prime-plot/?$ /property/corner-plot-topcity [R=301,L]
 
+  # Old service slugs (previously listed in sitemap.xml) -> live service pages
+  RewriteRule ^services/residential-construction/?$ /services/construction [R=301,L]
+  RewriteRule ^services/solar-solutions/?$ /services/solar [R=301,L]
+  RewriteRule ^services/plots/?$ /services/residential-plots [R=301,L]
+
   # Serve Markdown representation when agents request Accept: text/markdown
   RewriteCond %{HTTP:Accept} text/markdown [NC]
   RewriteRule ^(index\.html)?$ /index.md [L]
@@ -145,9 +150,9 @@ DirectorySlash Off
   # ----------------------------------------------------
   # 3C. Server-Side SEO Rendering for Dynamic Routes
   # ----------------------------------------------------
-  RewriteRule ^property/(.+?)/?$ /api/seo_render.php?type=property&slug=$1 [QSA,L]
-  RewriteRule ^blog/(.+?)/?$ /api/seo_render.php?type=blog&slug=$1 [QSA,L]
-  RewriteRule ^projects/(.+?)/?$ /api/seo_render.php?type=project&slug=$1 [QSA,L]
+  RewriteRule ^property/(.+?)/?$ /api/seo_render.php?type=property&slug=$1 [B,QSA,L]
+  RewriteRule ^blog/(.+?)/?$ /api/seo_render.php?type=blog&slug=$1 [B,QSA,L]
+  RewriteRule ^projects/(.+?)/?$ /api/seo_render.php?type=project&slug=$1 [B,QSA,L]
   RewriteRule ^projects/?$ /listings [R=301,L]
 
   # ----------------------------------------------------
