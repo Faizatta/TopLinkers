@@ -43,6 +43,31 @@ function tl_redirect_301(string $url): void {
     exit;
 }
 
+/**
+ * Malformed legacy slugs (spaces, repeated hyphens, uppercase) -> 301 to the clean slug,
+ * so the .htaccess legacy rules / live record can resolve them instead of returning 404.
+ */
+function tl_redirect_if_unclean_slug(string $baseUrl, string $prefix, string $rawSlug): void {
+    $clean = tl_slugify($rawSlug, 'item');
+    if ($clean !== '' && $clean !== $rawSlug && strpos($clean, 'item-') !== 0) {
+        tl_redirect_301($baseUrl . '/' . $prefix . '/' . rawurlencode($clean));
+    }
+}
+
+/** Remove repeated comma-separated parts, e.g. "I-16/4, PHA Apartments, Islamabad, Islamabad". */
+function tl_clean_location(string $loc): string {
+    $parts = array_filter(array_map('trim', explode(',', $loc)), fn($p) => $p !== '');
+    $seen = [];
+    $out = [];
+    foreach ($parts as $p) {
+        $k = strtolower($p);
+        if (isset($seen[$k])) continue;
+        $seen[$k] = true;
+        $out[] = $p;
+    }
+    return implode(', ', $out);
+}
+
 function tl_esc(string $str): string {
     return htmlspecialchars($str, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 }
@@ -103,6 +128,7 @@ if ($type === 'property') {
                 tl_redirect_301($baseUrl . '/property/' . rawurlencode((string)$redir['new_slug']));
             }
         }
+        tl_redirect_if_unclean_slug($baseUrl, 'property', $rawSlug);
         tl_serve_404($rootDir);
     }
 
@@ -119,7 +145,7 @@ if ($type === 'property') {
 
     $priceStr = tl_format_pkr($prop['price'] ?? 0);
     $purposeLabel = (strtolower((string)($prop['purpose'] ?? 'for-sale')) === 'for-rent') ? 'for Rent' : 'for Sale';
-    $location = trim((string)($prop['location'] ?? 'Islamabad'));
+    $location = tl_clean_location(trim((string)($prop['location'] ?? 'Islamabad')));
     $area = trim((string)($prop['area'] ?? ''));
     $beds = (int)($prop['bedrooms'] ?? 0);
     $baths = (int)($prop['bathrooms'] ?? 0);
@@ -209,6 +235,7 @@ if ($type === 'property') {
             if (!empty($redir['target_url'])) tl_redirect_301($baseUrl . $redir['target_url']);
             if (!empty($redir['new_slug'])) tl_redirect_301($baseUrl . '/blog/' . rawurlencode((string)$redir['new_slug']));
         }
+        tl_redirect_if_unclean_slug($baseUrl, 'blog', $rawSlug);
         tl_serve_404($rootDir);
     }
 
@@ -280,6 +307,7 @@ if ($type === 'property') {
             if (!empty($redir['target_url'])) tl_redirect_301($baseUrl . $redir['target_url']);
             if (!empty($redir['new_slug'])) tl_redirect_301($baseUrl . '/projects/' . rawurlencode((string)$redir['new_slug']));
         }
+        tl_redirect_if_unclean_slug($baseUrl, 'projects', $rawSlug);
         tl_serve_404($rootDir);
     }
 
@@ -290,7 +318,7 @@ if ($type === 'property') {
         tl_redirect_301($baseUrl . '/projects/' . rawurlencode((string)$project['slug']));
     }
 
-    $loc = trim((string)($project['location'] ?? 'Islamabad'));
+    $loc = tl_clean_location(trim((string)($project['location'] ?? 'Islamabad')));
     $title = !empty($project['meta_title']) ? trim((string)$project['meta_title']) : "{$project['name']} – {$loc} | Top Linkers Group";
     $description = !empty($project['meta_description'])
         ? trim((string)$project['meta_description'])
